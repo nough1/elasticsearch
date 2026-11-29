@@ -1,61 +1,101 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="${0:A:h}"
-REPO_DIR="${SCRIPT_DIR:h:h}"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_DIR=$(cd -- "$SCRIPT_DIR/../.." && pwd)
 SKIP_BUILD=false
 
 if [[ "${1:-}" == "--skip-build" ]]; then
     SKIP_BUILD=true
 elif [[ -n "${1:-}" ]]; then
-    print -u2 "用法: $0 [--skip-build]"
+    echo "用法: $0 [--skip-build]" >&2
     exit 2
 fi
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-    print -u2 '当前初始化脚本仅支持 macOS。'
-    exit 1
-fi
+OS_NAME=$(uname -s)
+MACHINE_ARCH=$(uname -m)
 
-if [[ -z "${JDK16_HOME:-}" ]]; then
-    JDK16_HOME=$(/usr/libexec/java_home -v 16 2>/dev/null) || {
-        print -u2 '未找到 JDK 16，请安装 Temurin 16.0.2，或设置 JDK16_HOME。'
+case "$OS_NAME" in
+    Darwin)
+        ES_PLATFORM=mac
+        ES_LOCALE=en_US.UTF-8
+        if [[ -z "${JDK16_HOME:-}" ]]; then
+            JDK16_HOME=$(/usr/libexec/java_home -v 16 2>/dev/null) || {
+                echo '未找到 JDK 16，请安装 Temurin 16.0.2，或设置 JDK16_HOME。' >&2
+                exit 1
+            }
+        fi
+        ;;
+    Linux)
+        ES_PLATFORM=linux
+        ES_LOCALE=C.UTF-8
+        if [[ -z "${JDK16_HOME:-}" ]]; then
+            if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
+                JDK16_HOME=$JAVA_HOME
+            else
+                echo 'Ubuntu/Linux 上请把 JDK16_HOME 设置为 JDK 16.0.2 的根目录。' >&2
+                echo '例如：export JDK16_HOME=/usr/lib/jvm/temurin-16-jdk-amd64' >&2
+                exit 1
+            fi
+        fi
+        ;;
+    *)
+        echo "当前仅支持 macOS 和 Linux，检测到：$OS_NAME" >&2
         exit 1
-    }
+        ;;
+esac
+
+if [[ ! -x "$JDK16_HOME/bin/java" ]]; then
+    echo "JDK16_HOME 无效，找不到：$JDK16_HOME/bin/java" >&2
+    exit 1
 fi
 
 JDK_VERSION_OUTPUT=$("$JDK16_HOME/bin/java" -version 2>&1)
 if [[ "$JDK_VERSION_OUTPUT" != *'16.0.2'* ]]; then
-    print -u2 "需要 JDK 16.0.2，当前是：${JDK_VERSION_OUTPUT%%$'\n'*}"
+    echo "需要 JDK 16.0.2，当前是：${JDK_VERSION_OUTPUT%%$'\n'*}" >&2
     exit 1
 fi
 
-case "$(uname -m)" in
-    x86_64)
+case "$OS_NAME:$MACHINE_ARCH" in
+    Darwin:x86_64)
         ES_ARCH=x64
         ARCHIVE_PROJECT=darwin-tar
         BUILD_TASK=:distribution:archives:buildDarwin
+        JDK_SOURCE_ROOT=$(cd -- "$JDK16_HOME/../.." && pwd)
         ;;
-    arm64)
+    Darwin:arm64)
         ES_ARCH=aarch64
         ARCHIVE_PROJECT=darwin-aarch64-tar
         BUILD_TASK=:distribution:archives:buildDarwinAarch64
+        JDK_SOURCE_ROOT=$(cd -- "$JDK16_HOME/../.." && pwd)
+        ;;
+    Linux:x86_64|Linux:amd64)
+        ES_ARCH=x64
+        ARCHIVE_PROJECT=linux-tar
+        BUILD_TASK=:distribution:archives:buildLinux
+        JDK_SOURCE_ROOT=$(cd -- "$JDK16_HOME" && pwd)
+        ;;
+    Linux:aarch64|Linux:arm64)
+        ES_ARCH=aarch64
+        ARCHIVE_PROJECT=linux-aarch64-tar
+        BUILD_TASK=:distribution:archives:buildLinuxAarch64
+        JDK_SOURCE_ROOT=$(cd -- "$JDK16_HOME" && pwd)
         ;;
     *)
-        print -u2 "不支持的 Mac 架构：$(uname -m)"
+        echo "不支持的系统架构：$OS_NAME $MACHINE_ARCH" >&2
         exit 1
         ;;
 esac
 
 LOCAL_JDK_REPO="$REPO_DIR/.gradle/jdk-repo"
-JDK_ARTIFACT="$LOCAL_JDK_REPO/jdk-16.0.2+7/mac/$ES_ARCH/jdk/hotspot/normal/adoptium"
+JDK_ARTIFACT="$LOCAL_JDK_REPO/jdk-16.0.2+7/$ES_PLATFORM/$ES_ARCH/jdk/hotspot/normal/adoptium"
 
 if [[ ! -f "$JDK_ARTIFACT" ]]; then
-    print '正在从本机 JDK 16.0.2 生成 Gradle 离线 JDK 包……'
-    mkdir -p "${JDK_ARTIFACT:h}"
+    echo '正在从本机 JDK 16.0.2 生成 Gradle 离线 JDK 包……'
+    mkdir -p "$(dirname -- "$JDK_ARTIFACT")"
     TEMP_DIR=$(mktemp -d)
     trap 'rm -rf "$TEMP_DIR"' EXIT
-    ln -s "${JDK16_HOME:h:h}" "$TEMP_DIR/jdk-16.0.2+7"
+    ln -s "$JDK_SOURCE_ROOT" "$TEMP_DIR/jdk-16.0.2+7"
     COPYFILE_DISABLE=1 tar -chzf "$JDK_ARTIFACT" -C "$TEMP_DIR" jdk-16.0.2+7
     rm -rf "$TEMP_DIR"
     trap - EXIT
@@ -64,8 +104,8 @@ fi
 cd "$REPO_DIR"
 export JAVA_HOME="$JDK16_HOME"
 export PATH="$JDK16_HOME/bin:$PATH"
-export LC_ALL=en_US.UTF-8
-export LANG=en_US.UTF-8
+export LC_ALL="$ES_LOCALE"
+export LANG="$ES_LOCALE"
 
 if [[ "$SKIP_BUILD" == false ]]; then
     ./gradlew \
@@ -76,8 +116,8 @@ fi
 
 ES_HOME="$REPO_DIR/distribution/archives/$ARCHIVE_PROJECT/build/install/elasticsearch-7.14.2-SNAPSHOT"
 if [[ ! -d "$ES_HOME/lib" ]]; then
-    print -u2 "找不到构建结果：$ES_HOME"
-    print -u2 "请去掉 --skip-build 后重新执行。"
+    echo "找不到构建结果：$ES_HOME" >&2
+    echo '请去掉 --skip-build 后重新执行。' >&2
     exit 1
 fi
 
@@ -144,8 +184,8 @@ cat > "$RUN_CONFIG" <<EOF
 EOF
 
 for jar_file in "$ES_HOME"/lib/*.jar; do
-    relative_jar="${jar_file#$REPO_DIR/}"
-    print "      <entry path=\"\$PROJECT_DIR\$/...\" />" | sed "s|\.\.\.|$relative_jar|" >> "$RUN_CONFIG"
+    relative_jar=${jar_file#"$REPO_DIR/"}
+    printf '      <entry path="$PROJECT_DIR$/%s" />\n' "$relative_jar" >> "$RUN_CONFIG"
 done
 
 cat >> "$RUN_CONFIG" <<'EOF'
@@ -155,6 +195,6 @@ cat >> "$RUN_CONFIG" <<'EOF'
 </component>
 EOF
 
-print
-print '本地 IDEA 调试配置已生成。'
-print '在 IDEA 中执行 File → Synchronize，然后选择 Local Elasticsearch 并点击 Debug。'
+echo
+echo '本地 IDEA 调试配置已生成。'
+echo '在 IDEA 中执行 File → Synchronize，然后选择 Local Elasticsearch 并点击 Debug。'
