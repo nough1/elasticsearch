@@ -1,0 +1,27 @@
+def substituteRemovedDockerComposePlugin = { configuration ->
+    configuration.resolutionStrategy.dependencySubstitution {
+        substitute module('com.avast.gradle:gradle-docker-compose-plugin:0.14.0') using module(
+            'gradle.plugin.com.avast.gradle:gradle-docker-compose-plugin:0.14.0'
+        )
+    }
+}
+
+def localJdkRepo = System.getProperty('localEsJdkRepo')
+if (localJdkRepo == null) {
+    throw new GradleException('The localEsJdkRepo project property is required')
+}
+
+gradle.beforeProject { project ->
+    project.buildscript.configurations.configureEach(substituteRemovedDockerComposePlugin)
+    project.configurations.configureEach(substituteRemovedDockerComposePlugin)
+
+    project.repositories.ivy {
+        name = 'localAdoptium16'
+        url = project.uri(localJdkRepo)
+        patternLayout {
+            artifact 'jdk-16.0.2+7/[module]/[classifier]/jdk/hotspot/normal/adoptium'
+        }
+        metadataSources { artifact() }
+        content { includeGroup 'adoptium_16' }
+    }
+}
