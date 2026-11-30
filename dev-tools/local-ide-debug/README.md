@@ -32,7 +32,7 @@ macOS 的路径通常以 `Contents/Home` 结尾；Linux 的路径应直接包含
 2. 替换已经从原仓库移除的 Docker Compose Gradle 插件坐标；
 3. 根据当前操作系统和 CPU 架构构建 Elasticsearch 发行包；
 4. 在 `.idea` 下生成无重复依赖的本地 Application 调试配置；
-5. 在 `.gradle/local-ide` 下创建独立的配置、数据、日志和临时目录。
+5. 在 `/data/es/7.14.2`（可用环境变量 `ES_LOCAL_RUNTIME_DIR` 覆盖）下创建独立的配置、数据、日志和临时目录，与代码库解耦。
 
 脚本生成的 JDK 包、运行数据和 IDEA 机器相关配置均被 Git 忽略。
 

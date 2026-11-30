@@ -121,7 +121,7 @@ if [[ ! -d "$ES_HOME/lib" ]]; then
     exit 1
 fi
 
-RUNTIME_DIR="$REPO_DIR/.gradle/local-ide"
+RUNTIME_DIR="${ES_LOCAL_RUNTIME_DIR:-/data/es/7.14.2}"
 mkdir -p "$RUNTIME_DIR/config" "$RUNTIME_DIR/data" "$RUNTIME_DIR/logs" "$RUNTIME_DIR/tmp"
 if [[ ! -f "$RUNTIME_DIR/config/elasticsearch.yml" ]]; then
     cp -R "$ES_HOME/config/." "$RUNTIME_DIR/config/"
@@ -138,12 +138,7 @@ cat > "$REPO_DIR/.idea/es-local-debug.iml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <module type="JAVA_MODULE" version="4">
   <component name="NewModuleRootManager" inherit-compiler-output="false">
-    <output url="file://$MODULE_DIR$/../server/build/classes/java/main" />
     <exclude-output />
-    <content url="file://$MODULE_DIR$/../server">
-      <sourceFolder url="file://$MODULE_DIR$/../server/src/main/java" isTestSource="false" />
-      <excludeFolder url="file://$MODULE_DIR$/../server/build" />
-    </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
@@ -176,8 +171,8 @@ cat > "$RUN_CONFIG" <<EOF
     <option name="ALTERNATIVE_JRE_PATH" value="$JDK16_HOME" />
     <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
     <option name="MAIN_CLASS_NAME" value="org.elasticsearch.bootstrap.Elasticsearch" />
-    <option name="PROGRAM_PARAMETERS" value="-Ediscovery.type=single-node -Expack.security.enabled=false -Epath.data=\$PROJECT_DIR\$/.gradle/local-ide/data -Epath.logs=\$PROJECT_DIR\$/.gradle/local-ide/logs" />
-    <option name="VM_PARAMETERS" value="-Xms512m -Xmx512m -XX:+UseG1GC -Djava.io.tmpdir=\$PROJECT_DIR\$/.gradle/local-ide/tmp -XX:+HeapDumpOnOutOfMemoryError -Djava.awt.headless=true -Dfile.encoding=UTF-8 -Djna.nosys=true -Dio.netty.noUnsafe=true -Dio.netty.noKeySetOptimization=true -Dio.netty.recycler.maxCapacityPerThread=0 -Dio.netty.allocator.numDirectArenas=0 -Dlog4j.shutdownHookEnabled=false -Dlog4j2.disable.jmx=true -Djava.locale.providers=SPI,COMPAT -Des.path.home=\$PROJECT_DIR\$/distribution/archives/$ARCHIVE_PROJECT/build/install/elasticsearch-7.14.2-SNAPSHOT -Des.path.conf=\$PROJECT_DIR\$/.gradle/local-ide/config -Des.distribution.type=tar" />
+    <option name="PROGRAM_PARAMETERS" value="-Ediscovery.type=single-node -Expack.security.enabled=false -Epath.data=$RUNTIME_DIR/data -Epath.logs=$RUNTIME_DIR/logs" />
+    <option name="VM_PARAMETERS" value="-Xms512m -Xmx512m -XX:+UseG1GC -Djava.io.tmpdir=$RUNTIME_DIR/tmp -XX:+HeapDumpOnOutOfMemoryError -Djava.awt.headless=true -Dfile.encoding=UTF-8 -Djna.nosys=true -Dio.netty.noUnsafe=true -Dio.netty.noKeySetOptimization=true -Dio.netty.recycler.maxCapacityPerThread=0 -Dio.netty.allocator.numDirectArenas=0 -Dlog4j.shutdownHookEnabled=false -Dlog4j2.disable.jmx=true -Djava.locale.providers=SPI,COMPAT -Des.path.home=\$PROJECT_DIR\$/distribution/archives/$ARCHIVE_PROJECT/build/install/elasticsearch-7.14.2-SNAPSHOT -Des.path.conf=$RUNTIME_DIR/config -Des.distribution.type=tar" />
     <option name="WORKING_DIRECTORY" value="\$PROJECT_DIR\$/distribution/archives/$ARCHIVE_PROJECT/build/install/elasticsearch-7.14.2-SNAPSHOT" />
     <module name="es-local-debug" />
     <classpathModifications>
